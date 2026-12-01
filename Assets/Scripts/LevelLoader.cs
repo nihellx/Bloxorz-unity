@@ -6,16 +6,20 @@ using UnityEngine.SceneManagement;
 public class LevelLoader : MonoBehaviour
 {
     public PrismController prism;
+    public float breakDelay = 1.5f;
 
     private static int currentLevelIndex;
 
     private HashSet<Vector2Int> floorCells = new HashSet<Vector2Int>();
+    private Dictionary<Vector2Int, GameObject> breakableTiles = new Dictionary<Vector2Int, GameObject>();
+    private Dictionary<Vector2Int, float> breakTimers = new Dictionary<Vector2Int, float>();
     private Vector2Int goalCell = new Vector2Int(-999, -999);
     private int levelCount;
 
     private void Start()
     {
         TextAsset[] levels = Resources.LoadAll<TextAsset>("")
+            .Where(level => level.name.StartsWith("Level"))
             .OrderBy(level => level.name)
             .ToArray();
 
@@ -30,11 +34,22 @@ public class LevelLoader : MonoBehaviour
             {
                 char symbol = rows[row][column];
                 int z = rows.Length - 1 - row;
+                Vector2Int cell = new Vector2Int(column, z);
 
                 if (symbol == '.' || symbol == 'S')
                 {
-                    floorCells.Add(new Vector2Int(column, z));
+                    floorCells.Add(cell);
                     CreateTile(column, z);
+                }
+
+                if (symbol == 'K')
+                {
+                    floorCells.Add(cell);
+
+                    GameObject tile = CreateTile(column, z);
+                    tile.GetComponent<Renderer>().material.color = new Color(1f, 0.6f, 0.2f);
+
+                    breakableTiles[cell] = tile;
                 }
 
                 if (symbol == 'S')
@@ -44,7 +59,7 @@ public class LevelLoader : MonoBehaviour
 
                 if (symbol == 'G')
                 {
-                    goalCell = new Vector2Int(column, z);
+                    goalCell = cell;
                 }
             }
         }
@@ -58,6 +73,39 @@ public class LevelLoader : MonoBehaviour
     public bool IsGoal(int x, int z)
     {
         return goalCell == new Vector2Int(x, z);
+    }
+
+    public void ResetBreakTimers()
+    {
+        breakTimers.Clear();
+    }
+
+    public bool UpdateBreakables(List<Vector2Int> occupiedCells, float deltaTime)
+    {
+        foreach (Vector2Int cell in occupiedCells)
+        {
+            if (!breakableTiles.ContainsKey(cell))
+            {
+                continue;
+            }
+
+            float time = 0f;
+            breakTimers.TryGetValue(cell, out time);
+
+            time += deltaTime;
+            breakTimers[cell] = time;
+
+            if (time >= breakDelay)
+            {
+                Destroy(breakableTiles[cell]);
+                breakableTiles.Remove(cell);
+                floorCells.Remove(cell);
+
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public void RestartLevel()
@@ -80,12 +128,14 @@ public class LevelLoader : MonoBehaviour
         }
     }
 
-    private void CreateTile(int x, int z)
+    private GameObject CreateTile(int x, int z)
     {
         GameObject tile = GameObject.CreatePrimitive(PrimitiveType.Cube);
 
         tile.name = "Tile";
         tile.transform.SetParent(transform);
         tile.transform.position = new Vector3(x, -0.5f, z);
+
+        return tile;
     }
 }

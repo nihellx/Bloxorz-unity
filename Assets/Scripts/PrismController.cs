@@ -1,8 +1,11 @@
 using System.Collections;
 using UnityEngine;
+using System.Collections.Generic;
 
 public class PrismController : MonoBehaviour
 {
+
+
     public float rollDuration = 0.2f;
     public LevelLoader levelLoader;
     private bool isRolling;
@@ -36,11 +39,20 @@ public class PrismController : MonoBehaviour
         {
             StartCoroutine(Roll(Vector3.right));
         }
+
+
+        if (levelLoader.UpdateBreakables(GetOccupiedCells(), Time.deltaTime))
+        {
+            StartCoroutine(BreakFall());
+            return;
+        }
+
     }
 
     private IEnumerator Roll(Vector3 direction)
     {
         isRolling = true;
+        levelLoader.ResetBreakTimers();
 
         Bounds bounds = prismRenderer.bounds;
         Vector3 extents = bounds.extents;
@@ -141,5 +153,36 @@ public class PrismController : MonoBehaviour
 
             yield return null;
         }
+    }
+
+    private List<Vector2Int> GetOccupiedCells()
+    {
+        Bounds bounds = prismRenderer.bounds;
+
+        int minX = Mathf.RoundToInt(bounds.center.x - bounds.extents.x + 0.5f);
+        int maxX = Mathf.RoundToInt(bounds.center.x + bounds.extents.x - 0.5f);
+        int minZ = Mathf.RoundToInt(bounds.center.z - bounds.extents.z + 0.5f);
+        int maxZ = Mathf.RoundToInt(bounds.center.z + bounds.extents.z - 0.5f);
+
+        List<Vector2Int> cells = new List<Vector2Int>();
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                cells.Add(new Vector2Int(x, z));
+            }
+        }
+
+        return cells;
+    }
+
+    private IEnumerator BreakFall()
+    {
+        isRolling = true;
+
+        yield return StartCoroutine(Fall());
+
+        levelLoader.RestartLevel();
     }
 }
