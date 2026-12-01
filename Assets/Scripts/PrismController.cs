@@ -129,6 +129,9 @@ public class PrismController : MonoBehaviour
             }
         }
 
+        Vector2Int target = Vector2Int.zero;
+        bool canTeleport = isStanding && levelLoader.TryGetTeleportTarget(minX, minZ, out target);
+
         if (isOnGoal)
         {
             yield return StartCoroutine(Fall());
@@ -138,6 +141,11 @@ public class PrismController : MonoBehaviour
         {
             yield return StartCoroutine(Fall());
             levelLoader.RestartLevel();
+        }
+        else if (canTeleport)
+        {
+            Debug.Log("Teleport: " + target);
+            transform.position = new Vector3(target.x, 1f, target.y);
         }
     }
 

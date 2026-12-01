@@ -13,6 +13,8 @@ public class LevelLoader : MonoBehaviour
     private HashSet<Vector2Int> floorCells = new HashSet<Vector2Int>();
     private Dictionary<Vector2Int, GameObject> breakableTiles = new Dictionary<Vector2Int, GameObject>();
     private Dictionary<Vector2Int, float> breakTimers = new Dictionary<Vector2Int, float>();
+    private Dictionary<Vector2Int, Vector2Int> teleportTargets = new Dictionary<Vector2Int, Vector2Int>();
+    private Dictionary<char, Vector2Int> teleportPending = new Dictionary<char, Vector2Int>();
     private Vector2Int goalCell = new Vector2Int(-999, -999);
     private int levelCount;
 
@@ -52,6 +54,24 @@ public class LevelLoader : MonoBehaviour
                     breakableTiles[cell] = tile;
                 }
 
+                if (symbol >= '1' && symbol <= '9')
+                {
+                    floorCells.Add(cell);
+
+                    GameObject teleportTile = CreateTile(column, z);
+                    teleportTile.GetComponent<Renderer>().material.color = new Color(0.3f, 0.6f, 1f);
+
+                    if (teleportPending.ContainsKey(symbol))
+                    {
+                        teleportTargets[cell] = teleportPending[symbol];
+                        teleportTargets[teleportPending[symbol]] = cell;
+                    }
+                    else
+                    {
+                        teleportPending[symbol] = cell;
+                    }
+                }
+
                 if (symbol == 'S')
                 {
                     prism.transform.position = new Vector3(column, 1f, z);
@@ -73,6 +93,11 @@ public class LevelLoader : MonoBehaviour
     public bool IsGoal(int x, int z)
     {
         return goalCell == new Vector2Int(x, z);
+    }
+
+    public bool TryGetTeleportTarget(int x, int z, out Vector2Int target)
+    {
+        return teleportTargets.TryGetValue(new Vector2Int(x, z), out target);
     }
 
     public void ResetBreakTimers()
