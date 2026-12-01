@@ -1,0 +1,145 @@
+using System.Collections;
+using UnityEngine;
+
+public class PrismController : MonoBehaviour
+{
+    public float rollDuration = 0.2f;
+    public LevelLoader levelLoader;
+    private bool isRolling;
+    private Renderer prismRenderer;
+
+    private void Awake()
+    {
+        prismRenderer = GetComponent<Renderer>();
+    }
+
+    private void Update()
+    {
+        if (isRolling)
+        {
+            return;
+        }
+
+        if (Input.GetKeyDown(KeyCode.W))
+        {
+            StartCoroutine(Roll(Vector3.forward));
+        }
+        else if (Input.GetKeyDown(KeyCode.S))
+        {
+            StartCoroutine(Roll(Vector3.back));
+        }
+        else if (Input.GetKeyDown(KeyCode.A))
+        {
+            StartCoroutine(Roll(Vector3.left));
+        }
+        else if (Input.GetKeyDown(KeyCode.D))
+        {
+            StartCoroutine(Roll(Vector3.right));
+        }
+    }
+
+    private IEnumerator Roll(Vector3 direction)
+    {
+        isRolling = true;
+
+        Bounds bounds = prismRenderer.bounds;
+        Vector3 extents = bounds.extents;
+
+        Vector3 pivot = bounds.center + new Vector3(
+            direction.x * extents.x,
+            -extents.y,
+            direction.z * extents.z
+        );
+
+        Vector3 axis = Vector3.Cross(Vector3.up, direction);
+
+        float elapsed = 0f;
+        float previousAngle = 0f;
+
+        while (elapsed < rollDuration)
+        {
+            elapsed += Time.deltaTime;
+
+            float angle = Mathf.Min(elapsed / rollDuration, 1f) * 90f;
+
+            transform.RotateAround(pivot, axis, angle - previousAngle);
+            previousAngle = angle;
+
+            yield return null;
+        }
+
+        SnapToGrid();
+        yield return StartCoroutine(CheckState());
+        isRolling = false;
+    }
+
+    private void SnapToGrid()
+    {
+        Vector3 position = transform.position;
+
+        transform.position = new Vector3(
+            Mathf.Round(position.x * 2f) / 2f,
+            Mathf.Round(position.y * 2f) / 2f,
+            Mathf.Round(position.z * 2f) / 2f
+        );
+
+        Vector3 angles = transform.eulerAngles;
+
+        transform.rotation = Quaternion.Euler(
+            Mathf.Round(angles.x / 90f) * 90f,
+            Mathf.Round(angles.y / 90f) * 90f,
+            Mathf.Round(angles.z / 90f) * 90f
+        );
+    }
+
+
+    private IEnumerator CheckState()
+    {
+        Bounds bounds = prismRenderer.bounds;
+
+        int minX = Mathf.RoundToInt(bounds.center.x - bounds.extents.x + 0.5f);
+        int maxX = Mathf.RoundToInt(bounds.center.x + bounds.extents.x - 0.5f);
+        int minZ = Mathf.RoundToInt(bounds.center.z - bounds.extents.z + 0.5f);
+        int maxZ = Mathf.RoundToInt(bounds.center.z + bounds.extents.z - 0.5f);
+
+        bool isStanding = bounds.extents.y > 0.9f;
+        bool isOnGoal = isStanding && levelLoader.IsGoal(minX, minZ);
+        bool isSafe = true;
+
+        for (int x = minX; x <= maxX; x++)
+        {
+            for (int z = minZ; z <= maxZ; z++)
+            {
+                if (!levelLoader.HasFloor(x, z))
+                {
+                    isSafe = false;
+                }
+            }
+        }
+
+        if (isOnGoal)
+        {
+            yield return StartCoroutine(Fall());
+            levelLoader.NextLevel();
+        }
+        else if (!isSafe)
+        {
+            yield return StartCoroutine(Fall());
+            levelLoader.RestartLevel();
+        }
+    }
+
+    private IEnumerator Fall()
+    {
+        float elapsed = 0f;
+        Vector3 start = transform.position;
+
+        while (elapsed < 0.5f)
+        {
+            elapsed += Time.deltaTime;
+            transform.position = start + Vector3.down * (elapsed * elapsed * 20f);
+
+            yield return null;
+        }
+    }
+}
