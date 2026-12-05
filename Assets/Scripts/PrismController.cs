@@ -14,10 +14,17 @@ public class PrismController : MonoBehaviour
     private void Awake()
     {
         prismRenderer = GetComponent<Renderer>();
+        prismRenderer.material.color = new Color(0.95f, 0.45f, 0.3f);
     }
 
     private void Update()
     {
+        if (Input.GetKeyDown(KeyCode.R))
+        {
+            levelLoader.RestartLevel();
+            return;
+        }
+
         if (isRolling)
         {
             return;
@@ -81,6 +88,7 @@ public class PrismController : MonoBehaviour
         }
 
         SnapToGrid();
+        SFX.Play("roll");
         yield return StartCoroutine(CheckState());
         isRolling = false;
     }
@@ -114,6 +122,8 @@ public class PrismController : MonoBehaviour
         int minZ = Mathf.RoundToInt(bounds.center.z - bounds.extents.z + 0.5f);
         int maxZ = Mathf.RoundToInt(bounds.center.z + bounds.extents.z - 0.5f);
 
+        levelLoader.ActivateButtons(GetOccupiedCells());
+
         bool isStanding = bounds.extents.y > 0.9f;
         bool isOnGoal = isStanding && levelLoader.IsGoal(minX, minZ);
         bool isSafe = true;
@@ -134,16 +144,19 @@ public class PrismController : MonoBehaviour
 
         if (isOnGoal)
         {
+            SFX.Play("win");
             yield return StartCoroutine(Fall());
             levelLoader.NextLevel();
         }
         else if (!isSafe)
         {
+            SFX.Play("fall");
             yield return StartCoroutine(Fall());
             levelLoader.RestartLevel();
         }
         else if (canTeleport)
         {
+            SFX.Play("teleport");
             Debug.Log("Teleport: " + target);
             transform.position = new Vector3(target.x, 1f, target.y);
         }
@@ -188,9 +201,41 @@ public class PrismController : MonoBehaviour
     private IEnumerator BreakFall()
     {
         isRolling = true;
-
+        SFX.Play("fall");
         yield return StartCoroutine(Fall());
 
         levelLoader.RestartLevel();
+    }
+
+    public void PlayIntro()
+    {
+        StartCoroutine(Intro());
+    }
+
+    private IEnumerator Intro()
+    {
+        isRolling = true;
+
+        Vector3 target = transform.position;
+        Vector3 start = target + Vector3.up * 12f;
+
+        float elapsed = 0f;
+        float duration = 0.8f;
+
+        transform.position = start;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+
+            float t = Mathf.Clamp01(elapsed / duration);
+
+            transform.position = Vector3.Lerp(start, target, t * t);
+
+            yield return null;
+        }
+
+        transform.position = target;
+        isRolling = false;
     }
 }

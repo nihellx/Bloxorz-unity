@@ -164,6 +164,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::LevelLoader
   prism: {fileID: 1651794173}
+  breakDelay: 1.5
 --- !u!1 &947321348
 GameObject:
   m_ObjectHideFlags: 0
@@ -423,8 +424,8 @@ Camera:
   m_GameObject: {fileID: 2114460937}
   m_Enabled: 1
   serializedVersion: 2
-  m_ClearFlags: 1
-  m_BackGroundColor: {r: 0.19215687, g: 0.3019608, b: 0.4745098, a: 0}
+  m_ClearFlags: 2
+  m_BackGroundColor: {r: 0.12546101, g: 0.13169931, b: 0.2528302, a: 0}
   m_projectionMatrixMode: 1
   m_GateFitMode: 2
   m_FOVAxisMode: 0

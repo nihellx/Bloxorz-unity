@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using UnityEngine.SceneManagement;
+using System.Collections;
 
 public class LevelLoader : MonoBehaviour
 {
@@ -15,6 +16,9 @@ public class LevelLoader : MonoBehaviour
     private Dictionary<Vector2Int, float> breakTimers = new Dictionary<Vector2Int, float>();
     private Dictionary<Vector2Int, Vector2Int> teleportTargets = new Dictionary<Vector2Int, Vector2Int>();
     private Dictionary<char, Vector2Int> teleportPending = new Dictionary<char, Vector2Int>();
+    private HashSet<Vector2Int> buttonCells = new HashSet<Vector2Int>();
+    private Dictionary<Vector2Int, GameObject> bridgeTiles = new Dictionary<Vector2Int, GameObject>();
+    private bool bridgesActive;
     private Vector2Int goalCell = new Vector2Int(-999, -999);
     private int levelCount;
 
@@ -27,6 +31,14 @@ public class LevelLoader : MonoBehaviour
 
         levelCount = levels.Length;
 
+        float progress = levelCount > 1 ? (float)currentLevelIndex / (levelCount - 1) : 0f;
+
+        float hue = Mathf.Repeat(Mathf.Lerp(0.38f, -0.08f, progress), 1f);
+        float saturation = Mathf.Lerp(0.45f, 0.6f, progress);
+        float brightness = Mathf.Lerp(0.9f, 0.35f, progress);
+
+        Camera.main.backgroundColor = Color.HSVToRGB(hue, saturation, brightness);
+
         string text = levels[currentLevelIndex].text.Replace("\r", "").TrimEnd('\n');
         string[] rows = text.Split('\n');
 
@@ -38,10 +50,36 @@ public class LevelLoader : MonoBehaviour
                 int z = rows.Length - 1 - row;
                 Vector2Int cell = new Vector2Int(column, z);
 
+
+                if (symbol == 'B')
+                {
+                    floorCells.Add(cell);
+
+                    GameObject buttonTile = CreateTile(column, z);
+                    buttonTile.GetComponent<Renderer>().material.color = new Color(0.9f, 0.2f, 0.2f);
+
+                    buttonCells.Add(cell);
+                }
+
+                if (symbol == '=')
+                {
+                    GameObject bridgeTile = CreateTile(column, z);
+                    bridgeTile.GetComponent<Renderer>().material.color = new Color(0.9f, 0.8f, 0.2f);
+                    bridgeTile.SetActive(false);
+
+                    bridgeTiles[cell] = bridgeTile;
+                }
+
                 if (symbol == '.' || symbol == 'S')
                 {
                     floorCells.Add(cell);
-                    CreateTile(column, z);
+
+                    GameObject floorTile = CreateTile(column, z);
+
+                    if (symbol == 'S')
+                    {
+                        floorTile.GetComponent<Renderer>().material.color = new Color(0.5f, 0.9f, 0.6f);
+                    }
                 }
 
                 if (symbol == 'K')
@@ -80,9 +118,27 @@ public class LevelLoader : MonoBehaviour
                 if (symbol == 'G')
                 {
                     goalCell = cell;
+
+                    GameObject goalTile = CreateTile(column, z);
+                    goalTile.transform.localScale = new Vector3(1f, 0.05f, 1f);
+                    goalTile.transform.position = new Vector3(column, -0.5f, z);
+                    goalTile.GetComponent<Renderer>().material.color = new Color(0.05f, 0.05f, 0.1f);
                 }
             }
         }
+        int maxWidth = 0;
+
+        foreach (string mapRow in rows)
+        {
+            maxWidth = Mathf.Max(maxWidth, mapRow.Length);
+        }
+
+        Vector3 center = new Vector3((maxWidth - 1) / 2f, 0f, (rows.Length - 1) / 2f);
+        float distance = Mathf.Max(maxWidth * 0.8f, rows.Length * 1.2f) + 5f;
+
+        Camera.main.transform.rotation = Quaternion.Euler(60f, 0f, 0f);
+        Camera.main.transform.position = center - Camera.main.transform.forward * distance;
+        prism.PlayIntro();
     }
 
     public bool HasFloor(int x, int z)
@@ -102,6 +158,15 @@ public class LevelLoader : MonoBehaviour
 
     public void ResetBreakTimers()
     {
+        foreach (Vector2Int cell in breakTimers.Keys)
+        {
+            if (breakableTiles.ContainsKey(cell))
+            {
+                breakableTiles[cell].transform.position = new Vector3(cell.x, -0.5f, cell.y);
+                breakableTiles[cell].GetComponent<Renderer>().material.color = new Color(1f, 0.6f, 0.2f);
+            }
+        }
+
         breakTimers.Clear();
     }
 
@@ -120,9 +185,20 @@ public class LevelLoader : MonoBehaviour
             time += deltaTime;
             breakTimers[cell] = time;
 
+            GameObject tile = breakableTiles[cell];
+
+            float shake = Mathf.Sin(time * 60f) * 0.03f * (time / breakDelay);
+            tile.transform.position = new Vector3(cell.x + shake, -0.5f, cell.y);
+            tile.GetComponent<Renderer>().material.color = Color.Lerp(
+                new Color(1f, 0.6f, 0.2f),
+                new Color(0.8f, 0.1f, 0.1f),
+                time / breakDelay
+            );
+
             if (time >= breakDelay)
             {
-                Destroy(breakableTiles[cell]);
+                SFX.Play("break");
+                StartCoroutine(BreakTile(tile));
                 breakableTiles.Remove(cell);
                 floorCells.Remove(cell);
 
@@ -131,6 +207,26 @@ public class LevelLoader : MonoBehaviour
         }
 
         return false;
+    }
+
+    private IEnumerator BreakTile(GameObject tile)
+    {
+        float elapsed = 0f;
+        float duration = 0.6f;
+        Vector3 start = tile.transform.position;
+
+        while (elapsed < duration)
+        {
+            elapsed += Time.deltaTime;
+
+            tile.transform.position = start + Vector3.down * (elapsed * elapsed * 15f);
+            tile.transform.Rotate(0f, 0f, 180f * Time.deltaTime);
+            tile.transform.localScale = Vector3.one * Mathf.Max(0f, 1f - elapsed / duration);
+
+            yield return null;
+        }
+
+        Destroy(tile);
     }
 
     public void RestartLevel()
@@ -161,6 +257,36 @@ public class LevelLoader : MonoBehaviour
         tile.transform.SetParent(transform);
         tile.transform.position = new Vector3(x, -0.5f, z);
 
+        Color baseColor = (x + z) % 2 == 0
+            ? new Color(0.85f, 0.88f, 0.95f)
+            : new Color(0.7f, 0.75f, 0.88f);
+
+        tile.GetComponent<Renderer>().material.color = baseColor;
+
         return tile;
+    }
+
+    public void ActivateButtons(List<Vector2Int> occupiedCells)
+    {
+        if (bridgesActive)
+        {
+            return;
+        }
+
+        foreach (Vector2Int cell in occupiedCells)
+        {
+            if (buttonCells.Contains(cell))
+            {
+                bridgesActive = true;
+                SFX.Play("button");
+                foreach (KeyValuePair<Vector2Int, GameObject> bridge in bridgeTiles)
+                {
+                    bridge.Value.SetActive(true);
+                    floorCells.Add(bridge.Key);
+                }
+
+                return;
+            }
+        }
     }
 }
