@@ -30,7 +30,11 @@ public class LevelLoader : MonoBehaviour
             .ToArray();
 
         levelCount = levels.Length;
+        GameStats.levelMoves = 0;
 
+        GameHud hud = new GameObject("HUD").AddComponent<GameHud>();
+        hud.levelNumber = currentLevelIndex + 1;
+        hud.levelCount = levelCount;
         float progress = levelCount > 1 ? (float)currentLevelIndex / (levelCount - 1) : 0f;
 
         float hue = Mathf.Repeat(Mathf.Lerp(0.38f, -0.08f, progress), 1f);

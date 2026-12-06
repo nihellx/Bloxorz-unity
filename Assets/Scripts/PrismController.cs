@@ -60,7 +60,8 @@ public class PrismController : MonoBehaviour
     {
         isRolling = true;
         levelLoader.ResetBreakTimers();
-
+        GameStats.levelMoves++;
+        GameStats.totalMoves++;
         Bounds bounds = prismRenderer.bounds;
         Vector3 extents = bounds.extents;
 
